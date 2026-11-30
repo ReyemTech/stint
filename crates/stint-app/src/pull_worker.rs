@@ -1,7 +1,7 @@
 //! Periodic Solidtime → stint pull. Runs every 5 minutes while the app is
 //! open; also exposed as a nudge for explicit refreshes (window focus).
 
-use crate::sync_worker::{EVENT_ENTRIES_CHANGED, EVENT_PULL_CONFLICT};
+use crate::sync_worker::{EVENT_ENTRIES_CHANGED, EVENT_PROJECTS_CHANGED, EVENT_PULL_CONFLICT};
 use std::sync::Arc;
 use std::time::Duration;
 use stint_core::{
@@ -9,7 +9,10 @@ use stint_core::{
     ffi::{notify_indexer, IndexerKind},
     solidtime::{auth::build_token_provider, SolidtimeClient},
     store::Store,
-    sync::pull::{pull, Trigger},
+    sync::{
+        pull::{pull, Trigger},
+        refresh::refresh_reference_data,
+    },
     verbs,
 };
 use tauri::{AppHandle, Emitter};
@@ -52,6 +55,17 @@ async fn tick(app: &AppHandle, store: &Store, trigger: Trigger) -> stint_core::R
     if let Some(conflict) = report.conflict {
         use crate::commands::pull::ConflictDto;
         let _ = app.emit(EVENT_PULL_CONFLICT, ConflictDto::from(conflict));
+    }
+
+    // Re-read project / task metadata too, so server-side edits — notably a
+    // project's `is_billable`, which the UI uses as the billable default
+    // when a project is picked — reach the app without a manual "Sync now".
+    // Best-effort: a reference hiccup shouldn't fail the entry pull.
+    match refresh_reference_data(store, &client).await {
+        Ok(()) => {
+            let _ = app.emit(EVENT_PROJECTS_CHANGED, 0u32);
+        }
+        Err(e) => warn!(error = %e, "pull worker: reference refresh failed"),
     }
 
     // Refresh the Spotlight project / task slices after a successful pull.
