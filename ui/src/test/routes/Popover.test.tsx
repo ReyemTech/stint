@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render } from "@solidjs/testing-library";
+import { fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import type { RunningTimer } from "~/types";
 
@@ -32,7 +32,8 @@ vi.mock("~/api", () => ({
   api: {
     listToday: vi.fn().mockResolvedValue([]),
     listProjects: vi.fn().mockResolvedValue([
-      { id: "p-1", name: "Tet", color: null, client_id: null, client_name: null, archived: 0 },
+      { id: "p-1", name: "Tet", color: null, client_id: null, client_name: null, archived: 0, billable_default: 0 },
+      { id: "p-2", name: "Acme", color: null, client_id: null, client_name: null, archived: 0, billable_default: 1 },
     ]),
     listTasks: vi.fn().mockResolvedValue([]),
   },
@@ -44,6 +45,14 @@ import { openSolidtime } from "~/lib/openSolidtime";
 import { api } from "~/api";
 
 const flushMicrotasks = () => new Promise<void>((r) => setTimeout(r, 0));
+
+/// Open the combined picker and click the named row in its listbox.
+async function pickInPicker(name: string) {
+  fireEvent.click(screen.getByLabelText("Open project or task list"));
+  await flushMicrotasks();
+  fireEvent.click(within(screen.getByRole("listbox")).getByText(name));
+  await flushMicrotasks();
+}
 
 /// Build a minimal `RunningTimer` (= `EntryView`) for tests. Defaults
 /// every field the UI doesn't read so call sites can stay focused on the
@@ -160,5 +169,40 @@ describe("<Popover> — footer actions", () => {
     await flushMicrotasks();
     fireEvent.click(getByText(/Solidtime/));
     expect(openSolidtime).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("<Popover> — billable follows the project default", () => {
+  it("toggles Billable when switching between billable and non-billable projects", async () => {
+    const { getByRole } = render(() => <Popover />);
+    await flushMicrotasks();
+    const toggle = getByRole("switch");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+
+    await pickInPicker("Acme");
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+
+    await pickInPicker("Tet");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("starts billable for a billable project and keeps that default for the next start", async () => {
+    const { getByPlaceholderText, getByRole, container } = render(() => <Popover />);
+    await flushMicrotasks();
+    const input = getByPlaceholderText("What are you working on?") as HTMLInputElement;
+    input.value = "client call";
+    fireEvent.input(input);
+    await pickInPicker("Acme");
+    fireEvent.submit(container.querySelector("form")!);
+    await flushMicrotasks();
+    expect(storeMock.start).toHaveBeenCalledWith(
+      "client call",
+      "p-2",
+      undefined,
+      true,
+      undefined,
+    );
+    // Project is kept across starts, so billable re-seeds from it.
+    expect(getByRole("switch").getAttribute("aria-checked")).toBe("true");
   });
 });

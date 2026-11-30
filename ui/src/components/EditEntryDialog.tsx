@@ -8,6 +8,7 @@ import {
 import { listen } from "@tauri-apps/api/event";
 import { api } from "~/api";
 import { fromLocalHHMM, toLocalHHMM } from "~/lib/entryFormat";
+import { projectBillableDefault } from "~/lib/projectBillable";
 import type { Entry } from "~/types";
 import Button from "./ui/Button";
 import ProjectTaskPicker from "./ui/ProjectTaskPicker";
@@ -137,6 +138,13 @@ export default function EditEntryDialog(props: {
               <ProjectTaskPicker
                 value={{ projectId: projectId(), taskId: taskId() }}
                 onChange={(v) => {
+                  // Switching project flips the toggle to the new project's
+                  // billable default; the user can still override before saving.
+                  if (v.projectId !== projectId()) {
+                    setBillable(
+                      projectBillableDefault(projects() ?? [], v.projectId),
+                    );
+                  }
                   setProjectId(v.projectId);
                   setTaskId(v.taskId);
                 }}

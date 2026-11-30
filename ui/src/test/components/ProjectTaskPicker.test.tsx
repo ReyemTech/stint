@@ -11,6 +11,7 @@ const proj = (over: Partial<Project> = {}): Project => ({
   client_id: null,
   client_name: null,
   archived: 0,
+  billable_default: 0,
   ...over,
 });
 

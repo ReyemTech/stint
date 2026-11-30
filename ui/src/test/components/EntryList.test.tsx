@@ -8,7 +8,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 vi.mock("~/api", () => ({
   api: {
     listProjects: vi.fn().mockResolvedValue([
-      { id: "p-1", name: "Tet", color: null, client_id: null, client_name: null, archived: 0 },
+      { id: "p-1", name: "Tet", color: null, client_id: null, client_name: null, archived: 0, billable_default: 0 },
     ]),
     listTasks: vi.fn().mockResolvedValue([
       { solidtime_id: "t-1", project_id: "p-1", name: "Implement", done: false },
@@ -41,7 +41,7 @@ function entry(overrides: Partial<Entry> = {}): Entry {
 beforeEach(() => {
   vi.mocked(api.listProjects).mockClear();
   vi.mocked(api.listProjects).mockResolvedValue([
-    { id: "p-1", name: "Tet", color: null, client_id: null, client_name: null, archived: 0 } as never,
+    { id: "p-1", name: "Tet", color: null, client_id: null, client_name: null, archived: 0, billable_default: 0 } as never,
   ]);
   vi.mocked(api.listTasks).mockClear();
   vi.mocked(api.listTasks).mockResolvedValue([

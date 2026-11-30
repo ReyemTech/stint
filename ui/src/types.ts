@@ -39,6 +39,9 @@ export type Project = {
   client_id: string | null;
   client_name: string | null;
   archived: number;
+  /// Solidtime's project `is_billable`, cached as 0/1. New entries against
+  /// this project default their billable flag to it.
+  billable_default: number;
 };
 
 /// Mirrors `stint_core::verbs::TaskView`. `solidtime_id` is the UUID that

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render } from "@solidjs/testing-library";
+import { fireEvent, render, screen, within } from "@solidjs/testing-library";
 
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn().mockResolvedValue(() => {}),
@@ -8,7 +8,8 @@ vi.mock("@tauri-apps/api/event", () => ({
 vi.mock("~/api", () => ({
   api: {
     listProjects: vi.fn().mockResolvedValue([
-      { id: "p-1", name: "Tet", color: null, client_id: null, client_name: null, archived: 0 },
+      { id: "p-1", name: "Tet", color: null, client_id: null, client_name: null, archived: 0, billable_default: 0 },
+      { id: "p-2", name: "Acme", color: null, client_id: null, client_name: null, archived: 0, billable_default: 1 },
     ]),
     listTasks: vi.fn().mockResolvedValue([
       { solidtime_id: "t-1", project_id: "p-1", name: "Implement", done: false },
@@ -229,5 +230,22 @@ describe("<EditEntryDialog>", () => {
     expect(onSaved).not.toHaveBeenCalled();
     expect(queryByText("Delete this entry?")).toBeNull();
     expect(getByText("Delete")).toBeDefined();
+  });
+});
+
+describe("<EditEntryDialog> — billable follows the project default", () => {
+  it("switching project flips the Billable toggle to the new project's default", async () => {
+    const { getByRole, getByLabelText } = render(() => (
+      <EditEntryDialog entry={entry()} onClose={vi.fn()} onSaved={vi.fn()} />
+    ));
+    await new Promise<void>((r) => setTimeout(r, 0));
+    const toggle = getByRole("switch");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+
+    fireEvent.click(getByLabelText("Open project or task list"));
+    await new Promise<void>((r) => setTimeout(r, 0));
+    fireEvent.click(within(screen.getByRole("listbox")).getByText("Acme"));
+    await new Promise<void>((r) => setTimeout(r, 0));
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
   });
 });

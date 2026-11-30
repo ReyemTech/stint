@@ -12,6 +12,7 @@ function fixture(): Project[] {
       client_id: "c-1",
       client_name: "Acme",
       archived: 0,
+      billable_default: 0,
     },
     {
       id: "p-2",
@@ -20,6 +21,7 @@ function fixture(): Project[] {
       client_id: null,
       client_name: null,
       archived: 0,
+      billable_default: 0,
     },
   ];
 }
