@@ -147,6 +147,7 @@ describe("<CalendarSection>", () => {
         client_id: null,
         client_name: null,
         archived: 0,
+        billable_default: 0,
       },
     ]);
     const { findByRole, findByText } = render(() => (

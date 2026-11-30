@@ -11,6 +11,7 @@ import StatusDot from "~/components/ui/StatusDot";
 import Toggle from "~/components/ui/Toggle";
 import { sumCompletedEntrySeconds } from "~/lib/entryFormat";
 import { openSolidtime } from "~/lib/openSolidtime";
+import { projectBillableDefault } from "~/lib/projectBillable";
 import { useUpdateBanner } from "~/lib/updateBanner";
 import { useTimerStore } from "~/stores/timer";
 
@@ -111,7 +112,11 @@ export default function Popover() {
                     )
                     .then(() => {
                       setDescription("");
-                      setBillable(false);
+                      // The project is kept (below), so re-seed the toggle
+                      // from its billable default rather than forcing off.
+                      setBillable(
+                        projectBillableDefault(projects() ?? [], projectId()),
+                      );
                       setStartAt(null);
                       // Clear the task so the next start doesn't silently
                       // inherit it. Keep the project — the old single-picker
@@ -134,6 +139,13 @@ export default function Popover() {
                     <ProjectTaskPicker
                       value={{ projectId: projectId(), taskId: taskId() }}
                       onChange={(v) => {
+                        // Only a project switch re-seeds billable; picking a
+                        // task within the same project keeps a manual override.
+                        if (v.projectId !== projectId()) {
+                          setBillable(
+                            projectBillableDefault(projects() ?? [], v.projectId),
+                          );
+                        }
                         setProjectId(v.projectId);
                         setTaskId(v.taskId);
                       }}

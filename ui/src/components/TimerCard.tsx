@@ -8,6 +8,7 @@ import ProjectTaskPicker from "./ui/ProjectTaskPicker";
 import SectionLabel from "./ui/SectionLabel";
 import StatusDot from "./ui/StatusDot";
 import Toggle from "./ui/Toggle";
+import { projectBillableDefault } from "~/lib/projectBillable";
 import { useTimerStore } from "~/stores/timer";
 
 export default function TimerCard() {
@@ -32,10 +33,14 @@ export default function TimerCard() {
 
   /// Apply a project+task change to a running entry. Always clears the
   /// task first so a queued patch can't carry a task_id from the old
-  /// project, then sets the new project, then sets the new task.
+  /// project, then sets the new project, then sets the new task. When the
+  /// project actually changes, the entry's billable flag follows the new
+  /// project's default (same as Solidtime's own UI).
   async function applyLiveChange(args: {
     localUuid: string;
     hadTask: boolean;
+    prevProjectId: string | null;
+    prevBillable: boolean;
     nextProjectId: string | null;
     nextTaskId: string | null;
   }) {
@@ -45,6 +50,15 @@ export default function TimerCard() {
     await api.setEntryProject(args.localUuid, args.nextProjectId);
     if (args.nextTaskId) {
       await api.setEntryTask(args.localUuid, args.nextTaskId);
+    }
+    if (args.nextProjectId !== args.prevProjectId) {
+      const nextBillable = projectBillableDefault(
+        projectList(),
+        args.nextProjectId,
+      );
+      if (nextBillable !== args.prevBillable) {
+        await api.setEntryBillable(args.localUuid, nextBillable);
+      }
     }
     await timer.refresh();
   }
@@ -101,6 +115,11 @@ export default function TimerCard() {
                 <ProjectTaskPicker
                   value={{ projectId: projectId(), taskId: taskId() }}
                   onChange={(v) => {
+                    // Only a project switch re-seeds billable; picking a
+                    // task within the same project keeps a manual override.
+                    if (v.projectId !== projectId()) {
+                      setBillable(projectBillableDefault(projectList(), v.projectId));
+                    }
                     setProjectId(v.projectId);
                     setTaskId(v.taskId);
                   }}
@@ -144,6 +163,8 @@ export default function TimerCard() {
                     applyLiveChange({
                       localUuid: t().local_uuid,
                       hadTask: Boolean(t().task_id),
+                      prevProjectId: t().project_id,
+                      prevBillable: t().billable,
                       nextProjectId: v.projectId,
                       nextTaskId: v.taskId,
                     })

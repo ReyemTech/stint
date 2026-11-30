@@ -8,8 +8,8 @@ vi.mock("@tauri-apps/api/event", () => ({
 vi.mock("~/api", () => ({
   api: {
     listProjects: vi.fn().mockResolvedValue([
-      { id: "p-1", name: "Tet", color: null, client_id: null, client_name: null, archived: 0 },
-      { id: "p-2", name: "Other", color: null, client_id: null, client_name: null, archived: 0 },
+      { id: "p-1", name: "Tet", color: null, client_id: null, client_name: null, archived: 0, billable_default: 0 },
+      { id: "p-2", name: "Other", color: null, client_id: null, client_name: null, archived: 0, billable_default: 0 },
     ]),
     listTasks: vi.fn().mockResolvedValue([]),
     updateDescription: vi.fn().mockResolvedValue(undefined),

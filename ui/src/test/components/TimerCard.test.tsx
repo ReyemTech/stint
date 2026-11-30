@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render } from "@solidjs/testing-library";
+import { fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import type { RunningTimer } from "~/types";
 
@@ -25,7 +25,8 @@ vi.mock("@tauri-apps/api/event", () => ({
 vi.mock("~/api", () => ({
   api: {
     listProjects: vi.fn().mockResolvedValue([
-      { id: "p-1", name: "Tet", color: null, client_id: null, client_name: null, archived: 0 },
+      { id: "p-1", name: "Tet", color: null, client_id: null, client_name: null, archived: 0, billable_default: 0 },
+      { id: "p-2", name: "Acme", color: null, client_id: null, client_name: null, archived: 0, billable_default: 1 },
     ]),
     listTasks: vi.fn().mockResolvedValue([
       { solidtime_id: "t-1", project_id: "p-1", name: "Implement", done: false },
@@ -40,6 +41,14 @@ import TimerCard from "~/components/TimerCard";
 import { api } from "~/api";
 
 const flushMicrotasks = () => new Promise<void>((r) => setTimeout(r, 0));
+
+/// Open the combined picker and click the named row in its listbox.
+async function pickInPicker(name: string) {
+  fireEvent.click(screen.getByLabelText("Open project or task list"));
+  await flushMicrotasks();
+  fireEvent.click(within(screen.getByRole("listbox")).getByText(name));
+  await flushMicrotasks();
+}
 
 /// Build a minimal `RunningTimer` (alias of `EntryView`) for tests that
 /// only care about the few fields the UI reads. Defaults the new
@@ -161,5 +170,80 @@ describe("<TimerCard> — running timer panel", () => {
     const { getByLabelText } = render(() => <TimerCard />);
     await flushMicrotasks();
     expect(getByLabelText("Open project or task list")).toBeDefined();
+  });
+});
+
+describe("<TimerCard> — billable follows the project default", () => {
+  it("picking a billable project turns the toggle on; a non-billable one turns it off", async () => {
+    const { getByRole } = render(() => <TimerCard />);
+    await flushMicrotasks();
+    const toggle = getByRole("switch");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+
+    await pickInPicker("Acme");
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+
+    await pickInPicker("Tet");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+
+    await pickInPicker("No project");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("starts the timer with the project's billable default", async () => {
+    const { getByPlaceholderText, container } = render(() => <TimerCard />);
+    await flushMicrotasks();
+    const input = getByPlaceholderText("What are you working on?") as HTMLInputElement;
+    input.value = "client work";
+    fireEvent.input(input);
+    await pickInPicker("Acme");
+    fireEvent.submit(container.querySelector("form")!);
+    await flushMicrotasks();
+    expect(storeMock.start).toHaveBeenCalledWith(
+      "client work",
+      "p-2",
+      undefined,
+      true,
+      undefined,
+    );
+  });
+
+  it("a manual override survives picking a task in the same project", async () => {
+    vi.mocked(api.listTasks).mockResolvedValue([
+      { solidtime_id: "t-2", project_id: "p-2", name: "Support", done: false },
+    ]);
+    const { getByRole } = render(() => <TimerCard />);
+    await flushMicrotasks();
+    await pickInPicker("Acme");
+    const toggle = getByRole("switch");
+    fireEvent.click(toggle); // user overrides → off
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+
+    fireEvent.click(screen.getByLabelText("Open project or task list"));
+    await flushMicrotasks();
+    const listbox = screen.getByRole("listbox");
+    fireEvent.click(within(listbox).getAllByLabelText("Expand")[0]);
+    await flushMicrotasks();
+    fireEvent.click(within(screen.getByRole("listbox")).getByText("Support"));
+    await flushMicrotasks();
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("changing the running entry's project updates its billable flag", async () => {
+    setRunning(runningTimer({ description: "x", project_id: "p-1", billable: false }));
+    render(() => <TimerCard />);
+    await flushMicrotasks();
+    await pickInPicker("Acme");
+    expect(api.setEntryProject).toHaveBeenCalledWith("uuid-1", "p-2");
+    expect(api.setEntryBillable).toHaveBeenCalledWith("uuid-1", true);
+  });
+
+  it("leaves billable alone when the running entry's new project matches it", async () => {
+    setRunning(runningTimer({ description: "x", project_id: null, billable: false }));
+    render(() => <TimerCard />);
+    await flushMicrotasks();
+    await pickInPicker("Tet");
+    expect(api.setEntryProject).toHaveBeenCalledWith("uuid-1", "p-1");
+    expect(api.setEntryBillable).not.toHaveBeenCalled();
   });
 });
